@@ -1,5 +1,5 @@
 // Service worker de Tendido: guarda la app para abrirla sin conexión y muestra los avisos.
-const CACHE = 'tendido-v44';
+const CACHE = 'tendido-v45';
 const SIEMPRE_RED = /\/(index\.html|tendido\.js|manifest\.webmanifest|medalla\.js|mapa\.js|instalar\.js)?$/;
 
 self.addEventListener('install', e => {
@@ -33,5 +33,14 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => {
     if (l.length) { l[0].postMessage({ destino: d }); return l[0].focus(); }
     return self.clients.openWindow(d ? './?d=' + encodeURIComponent(d) : './');
+  }));
+});
+
+// Avisos automáticos (Web Push) que manda el servidor de Tendido
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { titulo: 'Tendido', texto: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Tendido', {
+    body: d.texto || '', icon: 'icono-192.png', badge: 'badge-96.png', data: { destino: d.destino || '' },
   }));
 });

@@ -86,6 +86,30 @@ window.tendido = {
       else if (Notification.permission !== 'denied') Notification.requestPermission().then(p => { if (p === 'granted') mostrar(); else aviso('Sin permiso no podemos avisarte. Pulsa de nuevo y acepta.'); });
     } catch (e) {}
   },
+  permisoAvisos() {
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'no';
+    return Notification.permission;
+  },
+  // Suscribe este navegador a los avisos de Tendido (Web Push). preguntar=false: solo si ya hay permiso.
+  async suscribir(clave, preguntar, cb) {
+    try {
+      if (this.permisoAvisos() === 'no') { cb('ERR:no'); return; }
+      let p = Notification.permission;
+      if (p === 'default' && preguntar) p = await Notification.requestPermission();
+      if (p !== 'granted') { cb('ERR:' + p); return; }
+      const r = await navigator.serviceWorker.ready;
+      const b = atob(clave.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - clave.length % 4) % 4));
+      const key = Uint8Array.from(b, c => c.charCodeAt(0));
+      let s = await r.pushManager.getSubscription();
+      if (s) {
+        const actual = s.options && s.options.applicationServerKey ? new Uint8Array(s.options.applicationServerKey) : null;
+        if (actual && (actual.length !== key.length || actual.some((v, i) => v !== key[i]))) { await s.unsubscribe(); s = null; }
+      }
+      if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const j = s.toJSON();
+      cb(JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }));
+    } catch (e) { cb('ERR:' + (e && e.message || e)); }
+  },
   async compartir(nombre, b64, texto) {
     const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
     const archivo = new File([bytes], nombre + '.png', { type: 'image/png' });
